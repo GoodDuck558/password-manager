@@ -1,7 +1,5 @@
 package com.passwordmanager.ui;
 
-import com.passwordmanager.ui.AppState;
-import com.passwordmanager.util.AppConfig;
 import com.passwordmanager.util.PasswordStrengthEvaluator;
 import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.util.PasswordGenerator;
@@ -9,15 +7,16 @@ import com.passwordmanager.util.PasswordGenerator;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.Arrays;
 
 public class AddEntryScreen {
 
     private final JPanel panel = new JPanel();
     private boolean generatedPassword = false;
 
-    public AddEntryScreen(JFrame frame, DefaultListModel<PasswordEntry> model) {
+    public AddEntryScreen(Runnable onDone) {
 
-        panel.setLayout(new GridLayout(9, 1));
+        panel.setLayout(new GridLayout(10, 1));
 
         JTextField site = new JTextField();
         site.setBorder(BorderFactory.createTitledBorder("Website"));
@@ -47,45 +46,31 @@ public class AddEntryScreen {
             passwordVisible[0] = !passwordVisible[0];
         });
         JButton save = new JButton("Save");
-
+        JButton cancel = new JButton("Cancel");
+        cancel.addActionListener(e -> { password.setText(""); onDone.run(); });
         save.addActionListener(e -> {
-
-            if (site.getText().trim().isEmpty() || username.getText().trim().isEmpty() || password.getPassword().length == 0) {
-                JOptionPane.showMessageDialog(frame, "All fields are required.");
-                return;
-            }
-            int score = PasswordStrengthEvaluator.evaluate(password.getPassword());
-
-            if (!generatedPassword && score < 2) {
-                int choice = JOptionPane.showConfirmDialog(
-                        frame,
-                        "This password appears weak. Save anyway?",
-                        "Weak Password",
-                        JOptionPane.YES_NO_OPTION
-                );
-                if (choice != JOptionPane.YES_OPTION) return;
-            }
-            PasswordEntry entry = new PasswordEntry(
-                    site.getText(),
-                    username.getText(),
-                    new String(password.getPassword())
-
-            );
-
-            AppState.vault.addEntry(entry);
-
+            char[] value = password.getPassword();
+            PasswordEntry entry;
             try {
-                AppState.vault.save(AppConfig.getVaultPath(), AppState.masterPassword);
-            } catch (Exception ex) {
-                throw new RuntimeException(ex);
+                if (site.getText().trim().isEmpty() || username.getText().trim().isEmpty() || value.length == 0) {
+                    JOptionPane.showMessageDialog(panel, "All fields are required.");
+                    return;
+                }
+                if (!generatedPassword && PasswordStrengthEvaluator.evaluate(value) < 2) {
+                    if (JOptionPane.showConfirmDialog(panel, "This password appears weak. Save anyway?",
+                            "Weak Password", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                }
+                entry = new PasswordEntry(site.getText(), username.getText(), new String(value));
+            } finally {
+                Arrays.fill(value, '\0');
             }
-
-            model.addElement(entry);
-
-            MainScreen main = new MainScreen(frame);
-            frame.setContentPane(main.getPanel());
-            frame.revalidate();
-            frame.repaint();
+            for (Component component : panel.getComponents()) component.setEnabled(false);
+            VaultMutationTask.start((vault, master) -> vault.addEntryAndSave(entry, master),
+                    () -> { password.setText(""); onDone.run(); },
+                    message -> {
+                        for (Component component : panel.getComponents()) component.setEnabled(true);
+                        JOptionPane.showMessageDialog(panel, message);
+                    });
         });
         JLabel lengthLabel = new JLabel("Password Length: 16", SwingConstants.CENTER);
 
@@ -111,8 +96,13 @@ public class AddEntryScreen {
         password.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             private void evaluate() {
                 generatedPassword = false;
-                int score = PasswordStrengthEvaluator.evaluate(password.getPassword());
-                strengthLabel.setText(PasswordStrengthEvaluator.labelForScore(score));
+                char[] value = password.getPassword();
+                try {
+                    int score = PasswordStrengthEvaluator.evaluate(value);
+                    strengthLabel.setText(PasswordStrengthEvaluator.labelForScore(score));
+                } finally {
+                    Arrays.fill(value, '\0');
+                }
             }
 
             @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { evaluate(); }
@@ -133,6 +123,7 @@ public class AddEntryScreen {
 
         panel.add(generateBtn);
         panel.add(save);
+        panel.add(cancel);
 
     }
 

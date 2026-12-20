@@ -28,9 +28,12 @@ public class CryptoManager {
         generator.init(params);
 
         byte[] keyBytes = new byte[KEY_LENGTH];
-        generator.generateBytes(password, keyBytes);
-
-        return new SecretKeySpec(keyBytes, "AES");
+        try {
+            generator.generateBytes(password, keyBytes);
+            return new SecretKeySpec(keyBytes, "AES");
+        } finally {
+            Arrays.fill(keyBytes, (byte) 0);
+        }
     }
 
     public static byte[] generateRandom(int length) {
@@ -65,20 +68,20 @@ public class CryptoManager {
     }
     public static byte[] decrypt(byte[] encryptedData, char[] password) {
         try {
-        byte [] salt = Arrays.copyOfRange(encryptedData, 0, SALT_LENGTH);
-        byte [] iv = Arrays.copyOfRange(encryptedData, SALT_LENGTH, SALT_LENGTH + IV_LENGTH);
-        byte [] ciphertext = Arrays.copyOfRange(encryptedData, SALT_LENGTH + IV_LENGTH, encryptedData.length);
+            byte [] salt = Arrays.copyOfRange(encryptedData, 0, SALT_LENGTH);
+            byte [] iv = Arrays.copyOfRange(encryptedData, SALT_LENGTH, SALT_LENGTH + IV_LENGTH);
+            byte [] ciphertext = Arrays.copyOfRange(encryptedData, SALT_LENGTH + IV_LENGTH, encryptedData.length);
 
-        SecretKey key = deriveKey(password, salt);
+            SecretKey key = deriveKey(password, salt);
 
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        GCMParameterSpec gcmSpec = new GCMParameterSpec(128, iv);
-        cipher.init(Cipher.DECRYPT_MODE, key, gcmSpec);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            GCMParameterSpec gcmSpec = new GCMParameterSpec(128, iv);
+            cipher.init(Cipher.DECRYPT_MODE, key, gcmSpec);
 
-        return cipher.doFinal(ciphertext); }
+            return cipher.doFinal(ciphertext); }
         catch (Exception e) {
-                throw new RuntimeException("Decryption failed", e);
-            }
+            throw new RuntimeException("Decryption failed", e);
+        }
 
     }
 }

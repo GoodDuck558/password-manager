@@ -4,6 +4,8 @@ target/
 out/
 dependency-reduced-pom.xml
 vault.dat
+vault.dat.lock
+.vault-*.tmp
 *.dat
 *.key
 *.vault
